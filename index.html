@@ -1,0 +1,154 @@
+<?php
+// ===== CONFIG FILE =====
+$file = DIR . "/config.json";
+
+// Default config agar file na mile
+if (!file_exists($file)) {
+    $default = [
+        "status" => "ON",     // ON = WhatsApp redirect, OFF = Custom URL redirect
+        "off_url" => "",      // OFF mode me jaha redirect karna hai
+        "numbers" => []       // WhatsApp numbers
+    ];
+    file_put_contents($file, json_encode($default, JSON_PRETTY_PRINT));
+}
+
+// File load function
+function load_config($file) {
+    return json_decode(file_get_contents($file), true);
+}
+
+// Save function
+function save_config($file, $config) {
+    file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+}
+
+
+// ===== ADMIN MODE =====
+if (isset($_GET['admin'])) {
+
+    $config = load_config($file);
+
+    // Save click hua?
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+        // STATUS
+        $config['status'] = ($_POST['status'] == "ON") ? "ON" : "OFF";
+
+        // OFF URL
+        $config['off_url'] = trim($_POST['off_url']);
+
+        // NUMBERS
+        $raw = trim($_POST['numbers']);
+        $lines = preg_split('/\r\n|\r|\n/', $raw);
+
+        $numbers = [];
+        foreach ($lines as $line) {
+            $line = trim($line);
+
+            if ($line === "") continue;
+
+            // JSON detect
+            if (json_decode($line, true)) {
+                $decoded = json_decode($line, true);
+                $line = implode(" ", (array)$decoded);
+            }
+
+            // sirf digits rakho
+            $digits = preg_replace('/\D+/', '', $line);
+
+            if ($digits !== "") {
+                $numbers[] = $digits;
+            }
+        }
+
+        // duplicates remove
+        $numbers = array_values(array_unique($numbers));
+
+        $config['numbers'] = $numbers;
+
+        save_config($file, $config);
+        $saved = true;
+    }
+
+    // Load again
+    $config = load_config($file);
+    $textareaValue = implode("\n", $config['numbers']);
+
+    ?>
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Admin Panel</title>
+    </head>
+    <body>
+        <h2>WhatsApp Redirect Admin</h2>
+
+        <?php if (!empty($saved)): ?>
+        <p style="color:green;">✅ Saved Successfully!</p>
+        <?php endif; ?>
+
+        <form method="post">
+            <h3>Page Status (ON/OFF)</h3>
+            <label>
+                <input type="radio" name="status" value="ON" <?= ($config['status']=="ON"?"checked":"") ?>> ON
+            </label>
+            <label>
+                <input type="radio" name="status" value="OFF" <?= ($config['status']=="OFF"?"checked":"") ?>> OFF
+            </label>
+
+            <h3>OFF Mode Redirect URL</h3>
+            <input type="text" name="off_url" value="<?= htmlspecialchars($config['off_url']) ?>" style="width:350px;"><br><br>
+
+            <h3>WhatsApp Numbers</h3>
+            <textarea name="numbers" rows="10" cols="40"><?= htmlspecialchars($textareaValue) ?></textarea>
+
+            <br><br>
+            <button type="submit">Save</button>
+        </form>
+
+        <p><a href="./">Normal Page Open</a></p>
+
+    </body>
+    </html>
+    <?php
+    exit;
+}
+
+
+
+// ===== NORMAL MODE (REDIRECT) =====
+
+$config = load_config($file);
+
+// OFF MODE
+if ($config['status'] === "OFF") {
+
+    $url = trim($config['off_url']);
+
+    if ($url == "") {
+        echo "❌ OFF URL set nahi hai admin panel me.";
+        exit;
+    }
+
+    header("Location: $url");
+    exit;
+}
+
+
+
+// ON MODE = WhatsApp Redirect
+
+$numbers = $config['numbers'];
+
+if (empty($numbers)) {
+    echo "❌ wait karo";
+    exit;
+}
+
+$random = $numbers[array_rand($numbers)];
+$wa = "https://wa.me/" . $random;
+
+header("Location: $wa");
+exit;
+
+?>
